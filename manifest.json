@@ -1,0 +1,9 @@
+{
+    "display_name": "Selective Chat Export",
+    "loading_order": 100,
+    "js": "index.js",
+    "css": "style.css",
+    "author": "You",
+    "version": "1.0.0",
+    "auto_update": false
+}

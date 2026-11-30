@@ -1,0 +1,139 @@
+.sce-root {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+}
+
+.sce-title {
+    margin: 0 0 4px 0;
+}
+
+.sce-toolbar,
+.sce-options,
+.sce-filename-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+
+.sce-toolbar .menu_button {
+    width: auto;
+    margin: 0;
+    padding: 4px 10px;
+}
+
+.sce-range input[type="number"] {
+    width: 6em;
+    display: inline-block;
+}
+
+.sce-search {
+    flex: 1;
+    min-width: 200px;
+}
+
+.sce-options label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.sce-options select {
+    width: auto;
+    display: inline-block;
+}
+
+.sce-count {
+    font-weight: bold;
+    opacity: 0.85;
+}
+
+.sce-list {
+    max-height: 50vh;
+    overflow-y: auto;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+    padding: 4px;
+}
+
+.sce-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.sce-row:hover {
+    background-color: var(--white20a, rgba(255, 255, 255, 0.08));
+}
+
+.sce-row + .sce-row {
+    border-top: 1px solid var(--SmartThemeBorderColor);
+}
+
+.sce-row.sce-is-user {
+    border-left: 3px solid var(--SmartThemeQuoteColor);
+}
+
+.sce-row.sce-is-char {
+    border-left: 3px solid var(--SmartThemeEmColor);
+}
+
+.sce-row.sce-is-system {
+    opacity: 0.6;
+    font-style: italic;
+}
+
+.sce-check {
+    margin-top: 3px;
+    flex-shrink: 0;
+}
+
+.sce-num {
+    opacity: 0.6;
+    min-width: 3em;
+    flex-shrink: 0;
+    font-size: 0.9em;
+}
+
+.sce-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.sce-name {
+    font-weight: bold;
+}
+
+.sce-preview {
+    opacity: 0.85;
+    font-size: 0.9em;
+    word-break: break-word;
+}
+
+.sce-hint {
+    font-size: 0.85em;
+    opacity: 0.7;
+}
+
+.sce-filename-row label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+}
+
+.sce-filename-row .sce-filename {
+    flex: 1;
+}
+
+.sce-filename-row .menu_button {
+    width: auto;
+    margin: 0;
+}
