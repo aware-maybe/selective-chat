@@ -10,6 +10,7 @@ const defaultSettings = {
     includeNumbers: false,
     stripHtml: true,
     hideSystem: true,
+    includeScSummary: false,
     separator: 'blank', // 'blank' | 'line' | 'none'
 };
 
@@ -53,8 +54,70 @@ function stripHtml(text) {
     return ta.value.replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// ─── Message classification ──────────────────────────────────────────
+// SillyTavern's /hide (used by you AND by Summaryception) works by setting
+// is_system = true on an ordinary message. So is_system alone does NOT mean
+// "system message". We split messages into:
+//   • ghosted  – hidden by Summaryception (extra.sc_ghosted === true)
+//   • hidden   – hidden by you with /hide or the eye icon
+//   • system   – genuine SillyTavern system notices (help text, errors, etc.)
+//   • normal   – everything else
+// This extension never changes any of these flags; it only reads them.
+
+const ST_SYSTEM_NAME = 'SillyTavern System';
+
+function isSummaryceptionGhost(msg) {
+    return msg?.extra?.sc_ghosted === true;
+}
+
+function isRealSystemMessage(msg) {
+    if (!msg || isSummaryceptionGhost(msg)) return false;
+    if (!msg.is_system) return false;
+    if (msg.name === ST_SYSTEM_NAME) return true;
+    // ST's built-in system notices carry an extra.type (help, generic, etc.).
+    // Narrator (/sys) messages also use extra.type, but those are story content.
+    const type = msg.extra?.type;
+    return Boolean(type) && type !== 'narrator';
+}
+
+function isUserHidden(msg) {
+    return Boolean(msg?.is_system || msg?.is_hidden) && !isSummaryceptionGhost(msg) && !isRealSystemMessage(msg);
+}
+
+// Kept for the "hide system messages" option: only real system notices.
 function isSystemMessage(msg) {
-    return Boolean(msg?.is_system);
+    return isRealSystemMessage(msg);
+}
+
+// ─── Summaryception summary (read-only) ──────────────────────────────
+// Summaryception stores snippets in chatMetadata.summaryception.layers.
+// Order matches its own injection: deepest (oldest, most compressed) layer
+// first, layer 0 (most recent detail) last.
+function getSummaryceptionSnippets() {
+    try {
+        const store = ctx().chatMetadata?.summaryception;
+        const layers = Array.isArray(store?.layers) ? store.layers : [];
+        const snippets = [];
+        for (let i = layers.length - 1; i >= 0; i--) {
+            const layer = layers[i];
+            if (!Array.isArray(layer)) continue;
+            for (const sn of layer) {
+                const text = typeof sn === 'string' ? sn : sn?.text;
+                if (text && String(text).trim()) snippets.push(String(text).trim());
+            }
+        }
+        return snippets;
+    } catch {
+        return [];
+    }
+}
+
+function buildSummaryceptionBlock() {
+    const snippets = getSummaryceptionSnippets();
+    if (!snippets.length) return '';
+    return '=== Story summary (Summaryception) ===\n'
+        + snippets.map((t, i) => `${i + 1}. ${t}`).join('\n')
+        + '\n=== End of summary ===\n\n';
 }
 
 function getChatTitle() {
@@ -101,7 +164,8 @@ function buildText(indices, settings) {
     const sep = settings.separator === 'line'
         ? '\n\n----------\n\n'
         : settings.separator === 'none' ? '\n' : '\n\n';
-    return indices.map(i => formatMessage(chat[i], i, settings)).join(sep) + '\n';
+    const header = settings.includeScSummary ? buildSummaryceptionBlock() : '';
+    return header + indices.map(i => formatMessage(chat[i], i, settings)).join(sep) + '\n';
 }
 
 function downloadText(text, filename) {
@@ -130,6 +194,11 @@ function buildPickerElement(settings) {
             <button type="button" class="menu_button sce-user">Only user</button>
             <button type="button" class="menu_button sce-char">Only character</button>
         </div>
+        <div class="sce-toolbar sce-sc-tools">
+            <button type="button" class="menu_button sce-sc-only" title="Tick only the messages Summaryception has summarized and hidden">Only summarized</button>
+            <button type="button" class="menu_button sce-sc-skip" title="Untick every message Summaryception has summarized and hidden">Skip summarized</button>
+            <button type="button" class="menu_button sce-hidden-skip" title="Untick messages you hid yourself">Skip my hidden</button>
+        </div>
         <div class="sce-toolbar sce-range">
             <label>From # <input type="number" class="text_pole sce-from" min="0" value="0"></label>
             <label>To # <input type="number" class="text_pole sce-to" min="0" value="${Math.max(chat.length - 1, 0)}"></label>
@@ -144,7 +213,8 @@ function buildPickerElement(settings) {
             <label class="checkbox_label"><input type="checkbox" class="sce-opt" data-key="includeTimestamps"> Timestamps</label>
             <label class="checkbox_label"><input type="checkbox" class="sce-opt" data-key="includeNumbers"> Message numbers</label>
             <label class="checkbox_label"><input type="checkbox" class="sce-opt" data-key="stripHtml"> Strip HTML tags</label>
-            <label class="checkbox_label"><input type="checkbox" class="sce-opt" data-key="hideSystem"> Hide system messages</label>
+            <label class="checkbox_label"><input type="checkbox" class="sce-opt" data-key="hideSystem"> Hide SillyTavern system notices</label>
+            <label class="checkbox_label sce-sc-summary-opt"><input type="checkbox" class="sce-opt" data-key="includeScSummary"> Put Summaryception summary at top</label>
             <label>Between messages
                 <select class="text_pole sce-sep">
                     <option value="blank">Blank line</option>
@@ -179,14 +249,21 @@ function buildPickerElement(settings) {
         chat.forEach((msg, i) => {
             if (settings.hideSystem && isSystemMessage(msg)) return;
             const row = document.createElement('label');
-            row.className = 'sce-row' + (msg.is_user ? ' sce-is-user' : ' sce-is-char') + (isSystemMessage(msg) ? ' sce-is-system' : '');
+            row.className = 'sce-row' + (msg.is_user ? ' sce-is-user' : ' sce-is-char')
+                + (isSystemMessage(msg) ? ' sce-is-system' : '')
+                + (isSummaryceptionGhost(msg) ? ' sce-is-ghost' : '')
+                + (isUserHidden(msg) ? ' sce-is-hidden' : '');
             row.dataset.index = String(i);
             const preview = stripHtml(msg.mes).replace(/\s+/g, ' ').slice(0, 220);
+            let badge = '';
+            if (isSummaryceptionGhost(msg)) badge = '<span class="sce-badge sce-badge-ghost" title="Hidden from the AI by Summaryception — still exported normally">summarized</span>';
+            else if (isUserHidden(msg)) badge = '<span class="sce-badge sce-badge-hidden" title="You hid this message — still exported normally">hidden</span>';
+            else if (isSystemMessage(msg)) badge = '<span class="sce-badge">system</span>';
             row.innerHTML = `
                 <input type="checkbox" class="sce-check" ${selected.has(i) ? 'checked' : ''}>
                 <span class="sce-num">#${i}</span>
                 <span class="sce-body">
-                    <span class="sce-name">${escapeHtml(msg.name || (msg.is_user ? 'User' : 'Character'))}</span>
+                    <span class="sce-name">${escapeHtml(msg.name || (msg.is_user ? 'User' : 'Character'))} ${badge}</span>
                     <span class="sce-preview">${escapeHtml(preview)}${(msg.mes || '').length > 220 ? '…' : ''}</span>
                 </span>`;
             list.appendChild(row);
@@ -204,7 +281,9 @@ function buildPickerElement(settings) {
 
     function updateCount() {
         const effective = [...selected].filter(i => !(settings.hideSystem && isSystemMessage(chat[i])));
-        root.querySelector('.sce-count').textContent = `${effective.length} of ${chat.length} messages selected`;
+        const ghosts = effective.filter(i => isSummaryceptionGhost(chat[i])).length;
+        root.querySelector('.sce-count').textContent = `${effective.length} of ${chat.length} messages selected`
+            + (ghosts ? ` (${ghosts} summarized by Summaryception)` : '');
     }
 
     function applySearch() {
@@ -277,6 +356,29 @@ function buildPickerElement(settings) {
         for (let i = from; i <= to; i++) selected.add(i);
         syncChecks();
     });
+
+    root.querySelector('.sce-sc-only').addEventListener('click', () => {
+        visibleIdx().forEach(i => isSummaryceptionGhost(chat[i]) ? selected.add(i) : selected.delete(i));
+        syncChecks();
+    });
+    root.querySelector('.sce-sc-skip').addEventListener('click', () => {
+        visibleIdx().forEach(i => { if (isSummaryceptionGhost(chat[i])) selected.delete(i); });
+        syncChecks();
+    });
+    root.querySelector('.sce-hidden-skip').addEventListener('click', () => {
+        visibleIdx().forEach(i => { if (isUserHidden(chat[i])) selected.delete(i); });
+        syncChecks();
+    });
+
+    // Only show Summaryception controls when this chat actually uses it.
+    const hasGhosts = chat.some(isSummaryceptionGhost);
+    const hasHidden = chat.some(isUserHidden);
+    const hasSummary = getSummaryceptionSnippets().length > 0;
+    root.querySelector('.sce-sc-only').style.display = hasGhosts ? '' : 'none';
+    root.querySelector('.sce-sc-skip').style.display = hasGhosts ? '' : 'none';
+    root.querySelector('.sce-hidden-skip').style.display = hasHidden ? '' : 'none';
+    if (!hasGhosts && !hasHidden) root.querySelector('.sce-sc-tools').style.display = 'none';
+    root.querySelector('.sce-sc-summary-opt').style.display = hasSummary ? '' : 'none';
 
     root.querySelector('.sce-search').addEventListener('input', applySearch);
 

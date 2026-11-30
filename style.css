@@ -89,6 +89,31 @@
     font-style: italic;
 }
 
+.sce-row.sce-is-ghost .sce-preview,
+.sce-row.sce-is-hidden .sce-preview {
+    opacity: 0.7;
+}
+
+.sce-badge {
+    display: inline-block;
+    font-size: 0.75em;
+    font-weight: normal;
+    padding: 0 6px;
+    margin-left: 4px;
+    border-radius: 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    opacity: 0.85;
+    vertical-align: middle;
+}
+
+.sce-badge-ghost {
+    border-color: var(--SmartThemeQuoteColor);
+}
+
+.sce-badge-hidden {
+    border-style: dashed;
+}
+
 .sce-check {
     margin-top: 3px;
     flex-shrink: 0;
