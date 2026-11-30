@@ -191,6 +191,7 @@ function buildPickerElement(settings) {
             <button type="button" class="menu_button sce-all">Select all</button>
             <button type="button" class="menu_button sce-none">Select none</button>
             <button type="button" class="menu_button sce-invert">Invert</button>
+            <button type="button" class="menu_button sce-range-mode" title="Tap two messages to tick everything between them">Range</button>
             <button type="button" class="menu_button sce-user">Only user</button>
             <button type="button" class="menu_button sce-char">Only character</button>
         </div>
@@ -224,8 +225,9 @@ function buildPickerElement(settings) {
             </label>
         </div>
         <div class="sce-count"></div>
+        <div class="sce-range-status"></div>
         <div class="sce-list"></div>
-        <div class="sce-hint">Tip: click one box, then Shift+click another to tick everything in between.</div>
+        <div class="sce-hint">Tip: press Range, then tap two messages to tick everything in between. On a keyboard, Shift+click works too.</div>
         <div class="sce-filename-row">
             <label>File name <input type="text" class="text_pole sce-filename" value="${escapeHtml(defaultFilename())}"></label>
             <button type="button" class="menu_button sce-copy" title="Copy selected text to clipboard">Copy instead</button>
@@ -295,6 +297,51 @@ function buildPickerElement(settings) {
         });
     }
 
+    // ── Range mode: tap a start message, then an end message ──
+    // Whatever the first tap does (tick or untick) is applied to every
+    // message between the two taps, inclusive.
+    let rangeMode = false;
+    let rangeAnchor = null;      // index of the first tapped message
+    let rangeAnchorState = true; // tick (true) or untick (false)
+    const rangeBtn = root.querySelector('.sce-range-mode');
+    const rangeStatus = root.querySelector('.sce-range-status');
+
+    function applyRange(fromIdx, toIdx, state) {
+        const rows = visibleRows().map(r => Number(r.dataset.index));
+        const a = rows.indexOf(fromIdx);
+        const b = rows.indexOf(toIdx);
+        if (a === -1 || b === -1) return 0;
+        const [lo, hi] = a < b ? [a, b] : [b, a];
+        for (let k = lo; k <= hi; k++) {
+            state ? selected.add(rows[k]) : selected.delete(rows[k]);
+        }
+        syncChecks();
+        return hi - lo + 1;
+    }
+
+    function clearAnchor() {
+        rangeAnchor = null;
+        list.querySelectorAll('.sce-anchor').forEach(r => r.classList.remove('sce-anchor'));
+    }
+
+    function updateRangeUi() {
+        rangeBtn.classList.toggle('sce-active', rangeMode);
+        rangeBtn.textContent = rangeMode ? 'Range: ON' : 'Range';
+        if (!rangeMode) {
+            rangeStatus.textContent = '';
+        } else if (rangeAnchor === null) {
+            rangeStatus.textContent = 'Tap the first message of the range.';
+        } else {
+            rangeStatus.textContent = `Start: #${rangeAnchor}. Now tap the last message to ${rangeAnchorState ? 'tick' : 'untick'} everything in between (tap #${rangeAnchor} again to cancel).`;
+        }
+    }
+
+    rangeBtn.addEventListener('click', () => {
+        rangeMode = !rangeMode;
+        clearAnchor();
+        updateRangeUi();
+    });
+
     list.addEventListener('click', (e) => {
         const check = e.target.closest('.sce-check');
         if (!check) return;
@@ -302,17 +349,34 @@ function buildPickerElement(settings) {
         const idx = Number(row.dataset.index);
         const state = check.checked;
 
-        if (e.shiftKey && lastClicked !== null) {
-            const rows = visibleRows().map(r => Number(r.dataset.index));
-            const a = rows.indexOf(lastClicked);
-            const b = rows.indexOf(idx);
-            if (a !== -1 && b !== -1) {
-                const [lo, hi] = a < b ? [a, b] : [b, a];
-                for (let k = lo; k <= hi; k++) {
-                    state ? selected.add(rows[k]) : selected.delete(rows[k]);
-                }
+        if (rangeMode) {
+            if (rangeAnchor === null) {
+                // First tap: set the start of the range.
+                rangeAnchor = idx;
+                rangeAnchorState = state;
+                state ? selected.add(idx) : selected.delete(idx);
+                row.classList.add('sce-anchor');
+                updateCount();
+            } else if (rangeAnchor === idx) {
+                // Tapped the start again: cancel, restoring the box to how it
+                // was before the first tap.
+                rangeAnchorState ? selected.delete(idx) : selected.add(idx);
                 syncChecks();
+                clearAnchor();
+            } else {
+                // Second tap: fill in everything between.
+                const count = applyRange(rangeAnchor, idx, rangeAnchorState);
+                const lo = Math.min(rangeAnchor, idx), hi = Math.max(rangeAnchor, idx);
+                toastr.info(`${rangeAnchorState ? 'Ticked' : 'Unticked'} ${count} messages (#${lo}–#${hi}).`);
+                clearAnchor();
             }
+            updateRangeUi();
+            lastClicked = idx;
+            return;
+        }
+
+        if (e.shiftKey && lastClicked !== null) {
+            applyRange(lastClicked, idx, state);
         } else {
             state ? selected.add(idx) : selected.delete(idx);
             updateCount();

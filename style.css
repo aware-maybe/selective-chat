@@ -114,6 +114,28 @@
     border-style: dashed;
 }
 
+.sce-range-mode.sce-active {
+    background-color: var(--SmartThemeQuoteColor);
+    color: var(--SmartThemeBodyColor);
+    font-weight: bold;
+}
+
+.sce-range-status {
+    font-size: 0.9em;
+    color: var(--SmartThemeQuoteColor);
+    min-height: 0;
+}
+
+.sce-range-status:empty {
+    display: none;
+}
+
+.sce-row.sce-anchor {
+    outline: 2px solid var(--SmartThemeQuoteColor);
+    outline-offset: -2px;
+    background-color: var(--white20a, rgba(255, 255, 255, 0.08));
+}
+
 .sce-check {
     margin-top: 3px;
     flex-shrink: 0;
