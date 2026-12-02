@@ -185,53 +185,109 @@ function buildPickerElement(settings) {
     const root = document.createElement('div');
     root.className = 'sce-root';
 
+    const switchRow = (key, label, desc, extraClass = '') => `
+        <label class="sce-switch-row ${extraClass}">
+            <span class="sce-switch-text">
+                <span class="sce-switch-label">${label}</span>
+                ${desc ? `<span class="sce-switch-desc">${desc}</span>` : ''}
+            </span>
+            <input type="checkbox" class="sce-opt sce-switch" data-key="${key}">
+        </label>`;
+
     root.innerHTML = `
-        <h3 class="sce-title">Export messages to .txt</h3>
-        <div class="sce-toolbar">
-            <button type="button" class="menu_button sce-all">Select all</button>
-            <button type="button" class="menu_button sce-none">Select none</button>
-            <button type="button" class="menu_button sce-invert">Invert</button>
-            <button type="button" class="menu_button sce-range-mode" title="Tap two messages to tick everything between them">Range</button>
-            <button type="button" class="menu_button sce-user">Only user</button>
-            <button type="button" class="menu_button sce-char">Only character</button>
-        </div>
-        <div class="sce-toolbar sce-sc-tools">
-            <button type="button" class="menu_button sce-sc-only" title="Tick only the messages Summaryception has summarized and hidden">Only summarized</button>
-            <button type="button" class="menu_button sce-sc-skip" title="Untick every message Summaryception has summarized and hidden">Skip summarized</button>
-            <button type="button" class="menu_button sce-hidden-skip" title="Untick messages you hid yourself">Skip my hidden</button>
-        </div>
-        <div class="sce-toolbar sce-range">
-            <label>From # <input type="number" class="text_pole sce-from" min="0" value="0"></label>
-            <label>To # <input type="number" class="text_pole sce-to" min="0" value="${Math.max(chat.length - 1, 0)}"></label>
-            <button type="button" class="menu_button sce-range-add">Select range</button>
-            <button type="button" class="menu_button sce-range-only">Only this range</button>
-        </div>
-        <div class="sce-toolbar">
-            <input type="search" class="text_pole sce-search" placeholder="Filter list by text or name...">
-        </div>
-        <div class="sce-options">
-            <label class="checkbox_label"><input type="checkbox" class="sce-opt" data-key="includeNames"> Speaker names</label>
-            <label class="checkbox_label"><input type="checkbox" class="sce-opt" data-key="includeTimestamps"> Timestamps</label>
-            <label class="checkbox_label"><input type="checkbox" class="sce-opt" data-key="includeNumbers"> Message numbers</label>
-            <label class="checkbox_label"><input type="checkbox" class="sce-opt" data-key="stripHtml"> Strip HTML tags</label>
-            <label class="checkbox_label"><input type="checkbox" class="sce-opt" data-key="hideSystem"> Hide SillyTavern system notices</label>
-            <label class="checkbox_label sce-sc-summary-opt"><input type="checkbox" class="sce-opt" data-key="includeScSummary"> Put Summaryception summary at top</label>
-            <label>Between messages
-                <select class="text_pole sce-sep">
-                    <option value="blank">Blank line</option>
-                    <option value="line">Divider line</option>
-                    <option value="none">Nothing</option>
-                </select>
+        <header class="sce-header">
+            <div class="sce-header-icon"><i class="fa-solid fa-file-export"></i></div>
+            <div class="sce-header-text">
+                <div class="sce-title">Export Chat</div>
+                <div class="sce-subtitle">${escapeHtml(getChatTitle())} · ${chat.length} messages</div>
+            </div>
+            <div class="sce-counter" aria-live="polite">
+                <span class="sce-counter-num">0</span><span class="sce-counter-total">/${chat.length}</span>
+            </div>
+        </header>
+
+        <div class="sce-progress"><div class="sce-progress-bar"></div></div>
+
+        <section class="sce-controls">
+            <div class="sce-search-wrap">
+                <i class="fa-solid fa-magnifying-glass sce-search-icon"></i>
+                <input type="search" class="sce-input sce-search" placeholder="Search messages or names" autocomplete="off">
+            </div>
+
+            <div class="sce-segment" role="group" aria-label="Selection">
+                <button type="button" class="sce-seg-btn sce-all"><i class="fa-solid fa-check-double"></i><span>All</span></button>
+                <button type="button" class="sce-seg-btn sce-none"><i class="fa-regular fa-square"></i><span>None</span></button>
+                <button type="button" class="sce-seg-btn sce-invert"><i class="fa-solid fa-right-left"></i><span>Invert</span></button>
+                <button type="button" class="sce-seg-btn sce-range-mode" aria-pressed="false" title="Tap two messages to select everything between them">
+                    <i class="fa-solid fa-arrows-up-down"></i><span class="sce-range-label">Range</span>
+                </button>
+            </div>
+
+            <div class="sce-chips" role="group" aria-label="Quick filters">
+                <button type="button" class="sce-chip sce-user"><i class="fa-solid fa-user"></i> Only user</button>
+                <button type="button" class="sce-chip sce-char"><i class="fa-solid fa-robot"></i> Only character</button>
+                <button type="button" class="sce-chip sce-sc-only" title="Select only messages Summaryception has summarized"><i class="fa-solid fa-layer-group"></i> Only summarized</button>
+                <button type="button" class="sce-chip sce-sc-skip" title="Deselect messages Summaryception has summarized"><i class="fa-solid fa-minus"></i> Skip summarized</button>
+                <button type="button" class="sce-chip sce-hidden-skip" title="Deselect messages you hid yourself"><i class="fa-solid fa-eye-slash"></i> Skip my hidden</button>
+            </div>
+
+            <div class="sce-range-status" role="status"></div>
+        </section>
+
+        <div class="sce-list" role="list"></div>
+        <div class="sce-empty">No messages match your search.</div>
+
+        <details class="sce-panel">
+            <summary><i class="fa-solid fa-hashtag"></i><span>Select by message number</span><i class="fa-solid fa-chevron-down sce-chevron"></i></summary>
+            <div class="sce-panel-body">
+                <div class="sce-number-range">
+                    <label class="sce-field"><span>From</span><input type="number" inputmode="numeric" class="sce-input sce-from" min="0" value="0"></label>
+                    <label class="sce-field"><span>To</span><input type="number" inputmode="numeric" class="sce-input sce-to" min="0" value="${Math.max(chat.length - 1, 0)}"></label>
+                </div>
+                <div class="sce-btn-row">
+                    <button type="button" class="sce-btn sce-range-add"><i class="fa-solid fa-plus"></i> Add to selection</button>
+                    <button type="button" class="sce-btn sce-range-only"><i class="fa-solid fa-crosshairs"></i> Select only these</button>
+                </div>
+            </div>
+        </details>
+
+        <details class="sce-panel">
+            <summary><i class="fa-solid fa-sliders"></i><span>Export options</span><i class="fa-solid fa-chevron-down sce-chevron"></i></summary>
+            <div class="sce-panel-body">
+                ${switchRow('includeNames', 'Speaker names', 'Start each message with who said it')}
+                ${switchRow('includeTimestamps', 'Timestamps', 'Add the date and time each message was sent')}
+                ${switchRow('includeNumbers', 'Message numbers', 'Add #12 style numbers')}
+                ${switchRow('stripHtml', 'Strip HTML', 'Remove formatting tags, keep the text')}
+                ${switchRow('hideSystem', 'Hide system notices', 'Leave out SillyTavern’s own help and error messages')}
+                ${switchRow('includeScSummary', 'Summaryception summary', 'Put the story summary at the top of the file', 'sce-sc-summary-opt')}
+                <label class="sce-field sce-field-inline">
+                    <span>Between messages</span>
+                    <select class="sce-input sce-sep">
+                        <option value="blank">Blank line</option>
+                        <option value="line">Divider line</option>
+                        <option value="none">Nothing</option>
+                    </select>
+                </label>
+            </div>
+        </details>
+
+        <details class="sce-panel sce-preview-panel">
+            <summary><i class="fa-regular fa-eye"></i><span>Preview file</span><i class="fa-solid fa-chevron-down sce-chevron"></i></summary>
+            <div class="sce-panel-body">
+                <pre class="sce-preview-text"></pre>
+            </div>
+        </details>
+
+        <footer class="sce-footer">
+            <label class="sce-field sce-filename-field">
+                <span>File name</span>
+                <div class="sce-filename-wrap">
+                    <input type="text" class="sce-input sce-filename" value="${escapeHtml(defaultFilename())}" autocomplete="off" spellcheck="false">
+                    <span class="sce-ext">.txt</span>
+                </div>
             </label>
-        </div>
-        <div class="sce-count"></div>
-        <div class="sce-range-status"></div>
-        <div class="sce-list"></div>
-        <div class="sce-hint">Tip: press Range, then tap two messages to tick everything in between. On a keyboard, Shift+click works too.</div>
-        <div class="sce-filename-row">
-            <label>File name <input type="text" class="text_pole sce-filename" value="${escapeHtml(defaultFilename())}"></label>
-            <button type="button" class="menu_button sce-copy" title="Copy selected text to clipboard">Copy instead</button>
-        </div>
+            <button type="button" class="sce-btn sce-copy" title="Copy the selected messages to the clipboard"><i class="fa-regular fa-copy"></i> Copy text</button>
+        </footer>
     `;
 
     const list = root.querySelector('.sce-list');
@@ -256,18 +312,25 @@ function buildPickerElement(settings) {
                 + (isSummaryceptionGhost(msg) ? ' sce-is-ghost' : '')
                 + (isUserHidden(msg) ? ' sce-is-hidden' : '');
             row.dataset.index = String(i);
-            const preview = stripHtml(msg.mes).replace(/\s+/g, ' ').slice(0, 220);
+            row.setAttribute('role', 'listitem');
+            const preview = stripHtml(msg.mes).replace(/\s+/g, ' ').slice(0, 260);
+            const name = msg.name || (msg.is_user ? 'User' : 'Character');
             let badge = '';
-            if (isSummaryceptionGhost(msg)) badge = '<span class="sce-badge sce-badge-ghost" title="Hidden from the AI by Summaryception — still exported normally">summarized</span>';
-            else if (isUserHidden(msg)) badge = '<span class="sce-badge sce-badge-hidden" title="You hid this message — still exported normally">hidden</span>';
-            else if (isSystemMessage(msg)) badge = '<span class="sce-badge">system</span>';
+            if (isSummaryceptionGhost(msg)) badge = '<span class="sce-badge sce-badge-ghost" title="Hidden from the AI by Summaryception. Still exported normally.">Summarized</span>';
+            else if (isUserHidden(msg)) badge = '<span class="sce-badge sce-badge-hidden" title="You hid this message. Still exported normally.">Hidden</span>';
+            else if (isSystemMessage(msg)) badge = '<span class="sce-badge">System</span>';
             row.innerHTML = `
-                <input type="checkbox" class="sce-check" ${selected.has(i) ? 'checked' : ''}>
-                <span class="sce-num">#${i}</span>
+                <input type="checkbox" class="sce-check" aria-label="Include message ${i}" ${selected.has(i) ? 'checked' : ''}>
+                <span class="sce-avatar" aria-hidden="true">${escapeHtml(name.trim().charAt(0).toUpperCase() || '?')}</span>
                 <span class="sce-body">
-                    <span class="sce-name">${escapeHtml(msg.name || (msg.is_user ? 'User' : 'Character'))} ${badge}</span>
-                    <span class="sce-preview">${escapeHtml(preview)}${(msg.mes || '').length > 220 ? '…' : ''}</span>
+                    <span class="sce-meta">
+                        <span class="sce-name">${escapeHtml(name)}</span>
+                        ${badge}
+                        <span class="sce-num">#${i}</span>
+                    </span>
+                    <span class="sce-preview">${escapeHtml(preview) || '<em>(empty message)</em>'}${(msg.mes || '').length > 260 ? '…' : ''}</span>
                 </span>`;
+            row.classList.toggle('sce-selected', selected.has(i));
             list.appendChild(row);
         });
         applySearch();
@@ -276,26 +339,50 @@ function buildPickerElement(settings) {
 
     function syncChecks() {
         list.querySelectorAll('.sce-row').forEach(row => {
-            row.querySelector('.sce-check').checked = selected.has(Number(row.dataset.index));
+            const on = selected.has(Number(row.dataset.index));
+            row.querySelector('.sce-check').checked = on;
+            row.classList.toggle('sce-selected', on);
         });
         updateCount();
     }
 
     function updateCount() {
         const effective = [...selected].filter(i => !(settings.hideSystem && isSystemMessage(chat[i])));
+        const total = chat.length || 1;
+        root.querySelector('.sce-counter-num').textContent = String(effective.length);
+        root.querySelector('.sce-progress-bar').style.width = `${Math.round((effective.length / total) * 100)}%`;
+        root.querySelector('.sce-counter').classList.toggle('sce-counter-zero', effective.length === 0);
         const ghosts = effective.filter(i => isSummaryceptionGhost(chat[i])).length;
-        root.querySelector('.sce-count').textContent = `${effective.length} of ${chat.length} messages selected`
-            + (ghosts ? ` (${ghosts} summarized by Summaryception)` : '');
+        root.querySelector('.sce-counter').title = `${effective.length} of ${chat.length} messages selected`
+            + (ghosts ? `, ${ghosts} summarized by Summaryception` : '');
+        root.dispatchEvent(new CustomEvent('sce-count', { detail: effective.length }));
+        refreshPreview();
     }
 
     function applySearch() {
         const q = root.querySelector('.sce-search').value.trim().toLowerCase();
+        let shown = 0;
         list.querySelectorAll('.sce-row').forEach(row => {
             const msg = chat[Number(row.dataset.index)];
             const hay = `${msg.name || ''} ${msg.mes || ''}`.toLowerCase();
-            row.style.display = !q || hay.includes(q) ? '' : 'none';
+            const match = !q || hay.includes(q);
+            row.style.display = match ? '' : 'none';
+            if (match) shown++;
         });
+        root.querySelector('.sce-empty').style.display = shown ? 'none' : '';
     }
+
+    // Live preview of the file (only built while the panel is open).
+    const previewPanel = root.querySelector('.sce-preview-panel');
+    function refreshPreview() {
+        if (!previewPanel?.open) return;
+        const indices = getSelectedIndices();
+        const pre = root.querySelector('.sce-preview-text');
+        if (!indices.length) { pre.textContent = 'Nothing selected yet.'; return; }
+        const text = buildText(indices, settings);
+        pre.textContent = text.length > 4000 ? text.slice(0, 4000) + '\n\n… (preview shortened, the full text will be in the file)' : text;
+    }
+    previewPanel.addEventListener('toggle', refreshPreview);
 
     // ── Range mode: tap a start message, then an end message ──
     // Whatever the first tap does (tick or untick) is applied to every
@@ -326,13 +413,14 @@ function buildPickerElement(settings) {
 
     function updateRangeUi() {
         rangeBtn.classList.toggle('sce-active', rangeMode);
-        rangeBtn.textContent = rangeMode ? 'Range: ON' : 'Range';
+        rangeBtn.setAttribute('aria-pressed', String(rangeMode));
+        root.classList.toggle('sce-range-on', rangeMode);
         if (!rangeMode) {
-            rangeStatus.textContent = '';
+            rangeStatus.innerHTML = '';
         } else if (rangeAnchor === null) {
-            rangeStatus.textContent = 'Tap the first message of the range.';
+            rangeStatus.innerHTML = '<i class="fa-solid fa-hand-pointer"></i><span>Range mode: tap the <b>first</b> message.</span>';
         } else {
-            rangeStatus.textContent = `Start: #${rangeAnchor}. Now tap the last message to ${rangeAnchorState ? 'tick' : 'untick'} everything in between (tap #${rangeAnchor} again to cancel).`;
+            rangeStatus.innerHTML = `<i class="fa-solid fa-arrows-up-down"></i><span>From <b>#${rangeAnchor}</b>: tap the <b>last</b> message to ${rangeAnchorState ? 'select' : 'deselect'} everything between. Tap #${rangeAnchor} again to cancel.</span>`;
         }
     }
 
@@ -356,6 +444,7 @@ function buildPickerElement(settings) {
                 rangeAnchorState = state;
                 state ? selected.add(idx) : selected.delete(idx);
                 row.classList.add('sce-anchor');
+                row.classList.toggle('sce-selected', state);
                 updateCount();
             } else if (rangeAnchor === idx) {
                 // Tapped the start again: cancel, restoring the box to how it
@@ -379,6 +468,7 @@ function buildPickerElement(settings) {
             applyRange(lastClicked, idx, state);
         } else {
             state ? selected.add(idx) : selected.delete(idx);
+            row.classList.toggle('sce-selected', state);
             updateCount();
         }
         lastClicked = idx;
@@ -441,7 +531,6 @@ function buildPickerElement(settings) {
     root.querySelector('.sce-sc-only').style.display = hasGhosts ? '' : 'none';
     root.querySelector('.sce-sc-skip').style.display = hasGhosts ? '' : 'none';
     root.querySelector('.sce-hidden-skip').style.display = hasHidden ? '' : 'none';
-    if (!hasGhosts && !hasHidden) root.querySelector('.sce-sc-tools').style.display = 'none';
     root.querySelector('.sce-sc-summary-opt').style.display = hasSummary ? '' : 'none';
 
     root.querySelector('.sce-search').addEventListener('input', applySearch);
@@ -452,12 +541,12 @@ function buildPickerElement(settings) {
         box.addEventListener('change', () => {
             settings[key] = box.checked;
             saveSettings();
-            if (key === 'hideSystem') renderList();
+            if (key === 'hideSystem') renderList(); else refreshPreview();
         });
     });
     const sepSelect = root.querySelector('.sce-sep');
     sepSelect.value = settings.separator;
-    sepSelect.addEventListener('change', () => { settings.separator = sepSelect.value; saveSettings(); });
+    sepSelect.addEventListener('change', () => { settings.separator = sepSelect.value; saveSettings(); refreshPreview(); });
 
     const getSelectedIndices = () => [...selected]
         .filter(i => i >= 0 && i < chat.length)
@@ -500,6 +589,18 @@ async function openExportPicker() {
         cancelButton: 'Cancel',
         allowVerticalScrolling: true,
     });
+
+    // Styling hook + live count on the Download button.
+    const dlg = popup.dlg || picker.element.closest('dialog');
+    dlg?.classList.add('sce-popup');
+    const okBtn = popup.okButton || dlg?.querySelector('.popup-button-ok');
+    const setOkLabel = (n) => {
+        if (!okBtn) return;
+        okBtn.textContent = n === 1 ? 'Download 1 message' : `Download ${n} messages`;
+        okBtn.classList.toggle('disabled', n === 0);
+    };
+    picker.element.addEventListener('sce-count', e => setOkLabel(e.detail));
+    setOkLabel(picker.getSelectedIndices().length);
 
     const result = await popup.show();
     if (result !== c.POPUP_RESULT.AFFIRMATIVE) return;
@@ -557,10 +658,12 @@ function addSettingsPanel() {
                 <b>Selective Chat Export</b>
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
             </div>
-            <div class="inline-drawer-content">
-                <p>Pick which messages from the current chat go into a .txt file.</p>
-                <div class="menu_button sce-open-from-settings">Open export picker</div>
-                <small>Also available from the wand menu, or by typing <code>/exportpick</code>.</small>
+            <div class="inline-drawer-content sce-settings-body">
+                <p class="sce-settings-text">Choose which messages from the current chat go into a .txt file. Works with Summaryception’s hidden messages.</p>
+                <div class="menu_button menu_button_icon sce-open-from-settings">
+                    <i class="fa-solid fa-file-export"></i><span>Open export picker</span>
+                </div>
+                <small class="sce-settings-hint">Also in the wand menu, or type <code>/exportpick</code>.</small>
             </div>
         </div>`;
     panel.querySelector('.sce-open-from-settings').addEventListener('click', openExportPicker);
