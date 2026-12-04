@@ -12,6 +12,7 @@ const defaultSettings = {
     hideSystem: true,
     includeScSummary: false,
     separator: 'blank', // 'blank' | 'line' | 'none'
+    newestFirst: false, // message order in the on-screen list only (file is always oldest → newest)
 };
 
 function ctx() {
@@ -221,6 +222,9 @@ function buildPickerElement(settings) {
                 <button type="button" class="sce-seg-btn sce-range-mode" aria-pressed="false" title="Tap two messages to select everything between them">
                     <i class="fa-solid fa-arrows-up-down"></i><span class="sce-range-label">Range</span>
                 </button>
+                <button type="button" class="sce-seg-btn sce-order" title="Switch between oldest first and newest first">
+                    <i class="fa-solid fa-arrow-down-1-9 sce-order-icon"></i><span class="sce-order-label">Oldest</span>
+                </button>
             </div>
 
             <div class="sce-chips" role="group" aria-label="Quick filters">
@@ -302,9 +306,16 @@ function buildPickerElement(settings) {
         return [...list.querySelectorAll('.sce-row')].filter(r => r.style.display !== 'none');
     }
 
+    // Indices in display/export order (oldest first, or newest first).
+    function orderedIndices() {
+        const idx = chat.map((_, i) => i);
+        return settings.newestFirst ? idx.reverse() : idx;
+    }
+
     function renderList() {
         list.innerHTML = '';
-        chat.forEach((msg, i) => {
+        orderedIndices().forEach((i) => {
+            const msg = chat[i];
             if (settings.hideSystem && isSystemMessage(msg)) return;
             const row = document.createElement('label');
             row.className = 'sce-row' + (msg.is_user ? ' sce-is-user' : ' sce-is-char')
@@ -551,7 +562,34 @@ function buildPickerElement(settings) {
     const getSelectedIndices = () => [...selected]
         .filter(i => i >= 0 && i < chat.length)
         .filter(i => !(settings.hideSystem && isSystemMessage(chat[i])))
+        // The file is always in chat order (oldest → newest). The order
+        // button only changes how the list is shown on screen.
         .sort((a, b) => a - b);
+
+    // ── Order button: oldest first ⇄ newest first ──
+    const orderBtn = root.querySelector('.sce-order');
+    function updateOrderUi() {
+        const newest = Boolean(settings.newestFirst);
+        orderBtn.querySelector('.sce-order-label').textContent = newest ? 'Newest' : 'Oldest';
+        orderBtn.querySelector('.sce-order-icon').className =
+            `fa-solid ${newest ? 'fa-arrow-up-9-1' : 'fa-arrow-down-1-9'} sce-order-icon`;
+        orderBtn.title = newest
+            ? 'List shows newest first. Tap for oldest first. The file is always oldest to newest.'
+            : 'List shows oldest first. Tap for newest first. The file is always oldest to newest.';
+        orderBtn.setAttribute('aria-label', newest ? 'List order: newest first' : 'List order: oldest first');
+    }
+    orderBtn.addEventListener('click', () => {
+        settings.newestFirst = !settings.newestFirst;
+        saveSettings();
+        clearAnchor();       // a half-finished range doesn't survive a re-order
+        lastClicked = null;
+        updateRangeUi();
+        renderList();
+        list.scrollTop = 0;
+        updateOrderUi();
+        toastr.info(settings.newestFirst ? 'List: newest first' : 'List: oldest first', '', { timeOut: 1500 });
+    });
+    updateOrderUi();
 
     root.querySelector('.sce-copy').addEventListener('click', async () => {
         const indices = getSelectedIndices();

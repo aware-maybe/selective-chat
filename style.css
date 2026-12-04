@@ -207,7 +207,7 @@
 /* Segmented control */
 .sce-segment {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     padding: 3px;
     gap: 3px;
     border-radius: var(--sce-radius);
