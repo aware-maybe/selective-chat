@@ -1198,9 +1198,13 @@ body.starkit-space-age dialog.popup.sce-popup .popup-controls .menu_button {
     filter: none;
 }
 body.starkit-space-age dialog.popup.sce-popup .popup-controls .popup-button-ok {
-    color: var(--sa-bg);
+    color: #fff;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, .35);
     background: var(--sa-primary);
     border-color: #ff8f3a;
+}
+body.starkit-space-age dialog.popup.sce-popup .popup-controls .popup-button-ok * {
+    color: inherit;
 }
 
 body.starkit-space-age .sce-root {
