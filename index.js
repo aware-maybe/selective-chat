@@ -13,6 +13,8 @@ const defaultSettings = {
     includeScSummary: false,
     separator: 'blank', // 'blank' | 'line' | 'none'
     newestFirst: false, // message order in the on-screen list only (file is always oldest → newest)
+    // Saved "remove text between tags" rules. Each: { id, start, end, enabled }
+    excludeRules: [],
 };
 
 function ctx() {
@@ -26,8 +28,11 @@ function getSettings() {
     }
     for (const key of Object.keys(defaultSettings)) {
         if (extensionSettings[MODULE_NAME][key] === undefined) {
-            extensionSettings[MODULE_NAME][key] = defaultSettings[key];
+            extensionSettings[MODULE_NAME][key] = structuredClone(defaultSettings[key]);
         }
+    }
+    if (!Array.isArray(extensionSettings[MODULE_NAME].excludeRules)) {
+        extensionSettings[MODULE_NAME].excludeRules = [];
     }
     return extensionSettings[MODULE_NAME];
 }
@@ -146,8 +151,53 @@ function defaultFilename() {
     return `${safeFilename(getChatTitle())}_${stamp}`;
 }
 
+// ─── "Remove text between tags" rules ───────────────────────────────
+// Each enabled rule removes its start tag, its end tag and everything
+// between them, in every exported message. Tags are matched as plain
+// text (not regex) and capitals are ignored, so [plan] also matches [PLAN].
+// A start tag with no end tag after it is left alone, so a missing
+// closing tag can't wipe out the rest of a message.
+
+function escapeRegex(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function getActiveRules(settings) {
+    return (settings.excludeRules || []).filter(r => r && r.enabled && r.start && r.end);
+}
+
+function applyExcludeRules(text, settings) {
+    let out = String(text ?? '');
+    const rules = getActiveRules(settings);
+    if (!rules.length) return out;
+    for (const rule of rules) {
+        const re = new RegExp(`${escapeRegex(rule.start)}[\\s\\S]*?${escapeRegex(rule.end)}`, 'gi');
+        out = out.replace(re, '');
+    }
+    // Tidy up the gaps left behind.
+    return out
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .replace(/[ \t]{2,}/g, ' ')
+        .trim();
+}
+
+// Suggest a closing tag from an opening one: [plan] → [/plan], <think> → </think>, {x} → {/x}
+function suggestEndTag(start) {
+    const s = String(start || '').trim();
+    const m = s.match(/^([[<{(])\s*([^\]>})\s/]+)([^\]>})]*)([\]>})])$/);
+    if (!m) return '';
+    return `${m[1]}/${m[2]}${m[4]}`;
+}
+
+// The message body exactly as it will appear in the file.
+function getExportBody(msg, settings) {
+    const cleaned = applyExcludeRules(msg?.mes, settings);
+    return settings.stripHtml ? stripHtml(cleaned) : cleaned;
+}
+
 function formatMessage(msg, index, settings) {
-    let body = settings.stripHtml ? stripHtml(msg.mes) : String(msg.mes ?? '');
+    let body = getExportBody(msg, settings);
     const prefixParts = [];
     if (settings.includeNumbers) prefixParts.push(`#${index}`);
     if (settings.includeTimestamps && msg.send_date) prefixParts.push(`[${msg.send_date}]`);
@@ -166,7 +216,9 @@ function buildText(indices, settings) {
         ? '\n\n----------\n\n'
         : settings.separator === 'none' ? '\n' : '\n\n';
     const header = settings.includeScSummary ? buildSummaryceptionBlock() : '';
-    return header + indices.map(i => formatMessage(chat[i], i, settings)).join(sep) + '\n';
+    // Messages that are empty after the tag rules are applied are left out.
+    const kept = indices.filter(i => getExportBody(chat[i], settings).trim() !== '');
+    return header + kept.map(i => formatMessage(chat[i], i, settings)).join(sep) + '\n';
 }
 
 function downloadText(text, filename) {
@@ -275,6 +327,22 @@ function buildPickerElement(settings) {
             </div>
         </details>
 
+        <details class="sce-panel sce-rules-panel">
+            <summary><i class="fa-solid fa-scissors"></i><span>Remove text between tags</span><span class="sce-rules-count"></span><i class="fa-solid fa-chevron-down sce-chevron"></i></summary>
+            <div class="sce-panel-body">
+                <p class="sce-rules-help">Everything from the start tag to the end tag, tags included, is cut out of every message in the file. Your tags are saved for next time, and every rule that’s on is used together.</p>
+                <div class="sce-rules-list"></div>
+                <div class="sce-rule-form">
+                    <div class="sce-rule-fields">
+                        <label class="sce-field"><span>Start tag</span><input type="text" class="sce-input sce-rule-start" placeholder="[plan]" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                        <label class="sce-field"><span>End tag</span><input type="text" class="sce-input sce-rule-end" placeholder="[/plan]" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                    </div>
+                    <button type="button" class="sce-btn sce-rule-add"><i class="fa-solid fa-plus"></i> Add rule</button>
+                </div>
+                <div class="sce-rules-impact"></div>
+            </div>
+        </details>
+
         <details class="sce-panel sce-preview-panel">
             <summary><i class="fa-regular fa-eye"></i><span>Preview file</span><i class="fa-solid fa-chevron-down sce-chevron"></i></summary>
             <div class="sce-panel-body">
@@ -324,7 +392,10 @@ function buildPickerElement(settings) {
                 + (isUserHidden(msg) ? ' sce-is-hidden' : '');
             row.dataset.index = String(i);
             row.setAttribute('role', 'listitem');
-            const preview = stripHtml(msg.mes).replace(/\s+/g, ' ').slice(0, 260);
+            // Preview shows the text as it will be exported (tag rules applied).
+            const cleanedFull = stripHtml(applyExcludeRules(msg.mes, settings));
+            const preview = cleanedFull.replace(/\s+/g, ' ').slice(0, 260);
+            const allRemoved = !cleanedFull.trim() && String(msg.mes ?? '').trim() !== '';
             const name = msg.name || (msg.is_user ? 'User' : 'Character');
             let badge = '';
             if (isSummaryceptionGhost(msg)) badge = '<span class="sce-badge sce-badge-ghost" title="Hidden from the AI by Summaryception. Still exported normally.">Summarized</span>';
@@ -339,7 +410,9 @@ function buildPickerElement(settings) {
                         ${badge}
                         <span class="sce-num">#${i}</span>
                     </span>
-                    <span class="sce-preview">${escapeHtml(preview) || '<em>(empty message)</em>'}${(msg.mes || '').length > 260 ? '…' : ''}</span>
+                    <span class="sce-preview">${allRemoved
+                        ? '<em>(everything in this message is removed by your tag rules, so it will be skipped)</em>'
+                        : (escapeHtml(preview) || '<em>(empty message)</em>') + (cleanedFull.length > 260 ? '…' : '')}</span>
                 </span>`;
             row.classList.toggle('sce-selected', selected.has(i));
             list.appendChild(row);
@@ -357,7 +430,10 @@ function buildPickerElement(settings) {
         updateCount();
     }
 
+    let rulesReady = false; // set once the tag-rules panel is built
+
     function updateCount() {
+        if (rulesReady) updateRulesImpact();
         const effective = [...selected].filter(i => !(settings.hideSystem && isSystemMessage(chat[i])));
         const total = chat.length || 1;
         root.querySelector('.sce-counter-num').textContent = String(effective.length);
@@ -555,6 +631,95 @@ function buildPickerElement(settings) {
             if (key === 'hideSystem') renderList(); else refreshPreview();
         });
     });
+    // ── Tag rules panel ──
+    const rulesList = root.querySelector('.sce-rules-list');
+    const ruleStart = root.querySelector('.sce-rule-start');
+    const ruleEnd = root.querySelector('.sce-rule-end');
+    let endEditedByHand = false;
+
+    function renderRules() {
+        const rules = settings.excludeRules;
+        rulesList.innerHTML = rules.length ? '' : '<div class="sce-rules-empty">No rules yet. Add one below, for example [plan] and [/plan].</div>';
+        rules.forEach((rule) => {
+            const item = document.createElement('div');
+            item.className = 'sce-rule' + (rule.enabled ? '' : ' sce-rule-off');
+            item.dataset.id = rule.id;
+            item.innerHTML = `
+                <input type="checkbox" class="sce-switch sce-rule-toggle" ${rule.enabled ? 'checked' : ''} aria-label="Use this rule">
+                <span class="sce-rule-tags">
+                    <code>${escapeHtml(rule.start)}</code><span class="sce-rule-dots">…</span><code>${escapeHtml(rule.end)}</code>
+                </span>
+                <button type="button" class="sce-icon-btn sce-rule-delete" title="Delete this rule" aria-label="Delete rule ${escapeHtml(rule.start)}"><i class="fa-solid fa-trash-can"></i></button>`;
+            rulesList.appendChild(item);
+        });
+        const active = getActiveRules(settings).length;
+        root.querySelector('.sce-rules-count').textContent = active ? `${active} on` : '';
+        updateRulesImpact();
+    }
+
+    function updateRulesImpact() {
+        const impact = root.querySelector('.sce-rules-impact');
+        if (!getActiveRules(settings).length) { impact.textContent = ''; return; }
+        let changed = 0, emptied = 0;
+        for (const i of getSelectedIndices()) {
+            const raw = String(chat[i].mes ?? '');
+            const cleaned = applyExcludeRules(raw, settings);
+            if (cleaned !== raw.trim()) changed++;
+            if (raw.trim() && !(settings.stripHtml ? stripHtml(cleaned) : cleaned).trim()) emptied++;
+        }
+        impact.textContent = changed
+            ? `Text will be removed from ${changed} selected message${changed === 1 ? '' : 's'}`
+              + (emptied ? `, and ${emptied} will be skipped because nothing is left.` : '.')
+            : 'None of the selected messages contain these tags.';
+    }
+
+    function rulesChanged() {
+        saveSettings();
+        renderRules();
+        renderList();   // list previews show the cleaned text
+    }
+
+    // Typing a start tag fills in the matching end tag, until you edit the end tag yourself.
+    ruleStart.addEventListener('input', () => {
+        if (!endEditedByHand) ruleEnd.value = suggestEndTag(ruleStart.value);
+    });
+    ruleEnd.addEventListener('input', () => { endEditedByHand = ruleEnd.value.trim() !== ''; });
+
+    function addRule() {
+        const start = ruleStart.value.trim();
+        const end = ruleEnd.value.trim();
+        if (!start || !end) { toastr.warning('Type both a start tag and an end tag.'); return; }
+        const dupe = settings.excludeRules.find(r => r.start.toLowerCase() === start.toLowerCase() && r.end.toLowerCase() === end.toLowerCase());
+        if (dupe) {
+            dupe.enabled = true;
+            toastr.info('That rule was already saved, so it has been switched on.');
+        } else {
+            settings.excludeRules.push({ id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, start, end, enabled: true });
+            toastr.success(`Saved: ${start} … ${end}`);
+        }
+        ruleStart.value = '';
+        ruleEnd.value = '';
+        endEditedByHand = false;
+        rulesChanged();
+    }
+    root.querySelector('.sce-rule-add').addEventListener('click', addRule);
+    [ruleStart, ruleEnd].forEach(inp => inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addRule(); }
+    }));
+
+    rulesList.addEventListener('change', (e) => {
+        if (!e.target.classList.contains('sce-rule-toggle')) return;
+        const rule = settings.excludeRules.find(r => r.id === e.target.closest('.sce-rule').dataset.id);
+        if (rule) { rule.enabled = e.target.checked; rulesChanged(); }
+    });
+    rulesList.addEventListener('click', (e) => {
+        const del = e.target.closest('.sce-rule-delete');
+        if (!del) return;
+        const id = del.closest('.sce-rule').dataset.id;
+        settings.excludeRules = settings.excludeRules.filter(r => r.id !== id);
+        rulesChanged();
+    });
+
     const sepSelect = root.querySelector('.sce-sep');
     sepSelect.value = settings.separator;
     sepSelect.addEventListener('change', () => { settings.separator = sepSelect.value; saveSettings(); refreshPreview(); });
@@ -596,12 +761,14 @@ function buildPickerElement(settings) {
         if (!indices.length) { toastr.warning('No messages selected.'); return; }
         try {
             await navigator.clipboard.writeText(buildText(indices, settings));
-            toastr.success(`Copied ${indices.length} messages.`);
+            toastr.success('Copied the selected messages.');
         } catch {
             toastr.error('Clipboard access was blocked by the browser.');
         }
     });
 
+    rulesReady = true;
+    renderRules();
     renderList();
 
     return {
@@ -648,8 +815,15 @@ async function openExportPicker() {
         toastr.warning('No messages were selected, so nothing was downloaded.');
         return;
     }
+    const kept = indices.filter(i => getExportBody(c.chat[i], settings).trim() !== '').length;
+    if (!kept) {
+        toastr.warning('Every selected message was empty after your tag rules, so nothing was downloaded.');
+        return;
+    }
     downloadText(buildText(indices, settings), picker.getFilename());
-    toastr.success(`Exported ${indices.length} messages.`);
+    const skipped = indices.length - kept;
+    toastr.success(`Exported ${kept} message${kept === 1 ? '' : 's'}.`
+        + (skipped ? ` ${skipped} left out because your tag rules removed all their text.` : ''));
 }
 
 function addMenuButton() {
