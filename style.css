@@ -418,6 +418,14 @@
     transform: rotate(45deg);
 }
 
+/* SillyTavern draws its own tick on every checkbox; these boxes draw theirs above,
+   so hide SillyTavern's or a second check shows up when a message is ticked. */
+.sce-root input.sce-check::before,
+.sce-root input.sce-check:checked::before {
+    content: none;
+    display: none;
+}
+
 .sce-root input.sce-check:focus-visible {
     outline: 2px solid var(--sce-accent);
     outline-offset: 2px;
