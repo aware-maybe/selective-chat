@@ -249,8 +249,9 @@
 
 .sce-seg-btn.sce-active {
     background: var(--sce-accent);
-    color: var(--SmartThemeBlurTintColor, #171717);
+    color: var(--SmartThemeBodyColor, #dcdcd2);
     font-weight: 600;
+    text-shadow: var(--sa-on-accent-shadow, 0 1px 2px rgba(0, 0, 0, .55)) !important;
 }
 
 .sce-seg-btn.sce-active i {
@@ -1242,9 +1243,10 @@ body.sce-space-age .sce-header-icon {
     margin: 4px;
     border: 0;
     border-radius: 50%;
-    color: var(--sa-bg);
+    color: #fffaf0;
     background: var(--sa-orange);
     box-shadow: 0 0 0 3px var(--sa-bg), 0 0 0 5px var(--sa-gold);
+    text-shadow: var(--sa-on-accent-shadow, 0 1px 2px rgba(0, 0, 0, .55)) !important;
 }
 body.sce-space-age .sce-title {
     font-family: var(--sa-display);
@@ -1297,9 +1299,10 @@ body.sce-space-age .sce-seg-btn {
     font-weight: 700;
 }
 body.sce-space-age .sce-seg-btn.sce-active {
-    color: var(--sa-bg);
+    color: #fffaf0;
     background: var(--sa-primary);
     box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25);
+    text-shadow: var(--sa-on-accent-shadow, 0 1px 2px rgba(0, 0, 0, .55)) !important;
 }
 body.sce-space-age .sce-chip {
     font-weight: 700;
@@ -1345,14 +1348,16 @@ body.sce-space-age .sce-num {
     background: rgba(247, 232, 201, .08);
 }
 body.sce-space-age .sce-is-user .sce-avatar {
-    color: var(--sa-bg);
+    color: #fffaf0;
     background: var(--sa-orange);
     border-color: var(--sa-orange);
+    text-shadow: var(--sa-on-accent-shadow, 0 1px 2px rgba(0, 0, 0, .55)) !important;
 }
 body.sce-space-age .sce-is-char .sce-avatar {
-    color: var(--sa-bg);
+    color: #fffaf0;
     background: var(--sa-gold);
     border-color: var(--sa-gold);
+    text-shadow: var(--sa-on-accent-shadow, 0 1px 2px rgba(0, 0, 0, .55)) !important;
 }
 body.sce-space-age .sce-badge { border-width: 1.5px; }
 body.sce-space-age .sce-badge-ghost { color: var(--sa-gold); border-color: var(--sa-gold); background: transparent; }
@@ -1401,9 +1406,10 @@ body.sce-space-age .sce-panel {
 body.sce-space-age .sce-panel > summary { font-weight: 700; }
 body.sce-space-age .sce-panel > summary > i:first-child { color: var(--sa-gold); }
 body.sce-space-age .sce-rules-count {
-    color: var(--sa-bg);
+    color: #fffaf0;
     background: var(--sa-orange);
     border-color: var(--sa-orange);
+    text-shadow: var(--sa-on-accent-shadow, 0 1px 2px rgba(0, 0, 0, .55)) !important;
 }
 body.sce-space-age .sce-rule { background: var(--sa-surface-2); border: 1.5px solid var(--sa-item-line); }
 body.sce-space-age .sce-rule-tags code,
@@ -1503,8 +1509,9 @@ body.sce-space-age .sce-empty { border: 1.5px dashed var(--sa-line); }
 }
 .starkit-look-seg .starkit-look-btn.is-on {
     font-weight: 600;
-    color: var(--SmartThemeBlurTintColor, #171717);
+    color: var(--SmartThemeBodyColor, #dcdcd2);
     background: var(--SmartThemeQuoteColor, #e18a24);
+    text-shadow: var(--sa-on-accent-shadow, 0 1px 2px rgba(0, 0, 0, .55)) !important;
 }
 .starkit-look-seg .starkit-look-btn:focus-visible {
     outline: 2px solid var(--SmartThemeQuoteColor, #e18a24);
@@ -1536,9 +1543,10 @@ body.sce-space-age-panels #sce_settings .starkit-look-seg .starkit-look-btn {
 }
 body.sce-space-age-panels #sce_settings .starkit-look-seg .starkit-look-btn:hover { color: var(--sa-ink); background: transparent; }
 body.sce-space-age-panels #sce_settings .starkit-look-seg .starkit-look-btn.is-on {
-    color: var(--sa-bg);
+    color: #fffaf0;
     background: var(--sa-primary);
     box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25);
+    text-shadow: var(--sa-on-accent-shadow, 0 1px 2px rgba(0, 0, 0, .55)) !important;
 }
 
 
@@ -1606,6 +1614,7 @@ body.sce-arcade-panels #sce_settings {
     --sa-track-on: repeating-linear-gradient(90deg, #39f5d0 0 6px, #2bd4b3 6px 12px);
     --sa-primary: linear-gradient(180deg, #5cffe0, #22d8b4);
     --sa-btn-shadow: 3px 3px 0 #000;
+    --sa-on-accent-shadow: 1px 1px 0 #0b0620, -1px -1px 0 #0b0620, 1px -1px 0 #0b0620, -1px 1px 0 #0b0620;
     --sa-panel-shadow: 0 0 0 2px #000, 6px 6px 0 #000, 0 0 40px rgba(57, 245, 208, .14);
 }
 
@@ -1807,10 +1816,10 @@ body.sce-arcade-panels #sce_settings .starkit-dd-menu { padding-top: 16px; }
 body.sce-arcade-panels #sce_settings .starkit-dd-opt.is-on { box-shadow: inset 4px 0 0 var(--sa-orange); }
 body.sce-arcade-panels #sce_settings .starkit-sw i { border-radius: 0 !important; box-shadow: 0 0 6px currentColor; }
 
-/* Arcade: dark text on the mint Download button, with a magenta press shadow */
+/* Arcade: light pixel text with a dark outline on the mint Download button, with a magenta press shadow */
 body.sce-arcade dialog.popup.sce-popup .popup-controls .popup-button-ok {
-    color: #0b0620;
-    text-shadow: none;
+    color: #ffffff;
+    text-shadow: var(--sa-on-accent-shadow, 0 1px 2px rgba(0, 0, 0, .55)) !important;
     background: #39f5d0;
     border-color: #000;
     box-shadow: 3px 3px 0 #ff4fd8;
@@ -1822,5 +1831,5 @@ body.sce-arcade dialog.popup.sce-popup .popup-controls .popup-button-ok {
 }
 body.sce-arcade dialog.popup.sce-popup .popup-controls .popup-button-ok * {
     color: inherit;
-    text-shadow: none;
+    text-shadow: inherit !important;
 }
